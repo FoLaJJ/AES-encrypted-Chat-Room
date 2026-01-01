@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>加密聊天室</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    {% if js is defined and js.obfuscated %}
+    <script src="{{ js.chat_js }}"></script>
+    {% elif js is defined and js.chat_js_files %}
+    {% for js_file in js.chat_js_files %}
+    <script src="{{ js_file }}"></script>
+    {% endfor %}
+    {% else %}
+    <script src="/static/js/crypto-utils.js"></script>
+    <script src="/static/js/emojis.js"></script>
+    <script src="/static/js/chat-core.js"></script>
+    <script src="/static/js/chat-ui.js"></script>
+    <script src="/static/js/chat-socket.js"></script>
+    <script src="/static/js/chat-schedule.js"></script>
+    <script src="/static/js/chat-init.js"></script>
+    {% endif %}
+</head>
+<body>
+    <div class="header">
+        <h1>🔒 加密聊天室</h1>
+        <div class="header-buttons">
+            <button onclick="clearChat()" class="clear-btn">清空</button>
+            <button onclick="logout()">退出</button>
+        </div>
+    </div>
+    
+    <!-- 定时清空提示横幅 -->
+    <div class="schedule-banner" id="scheduleBanner" style="display: none;">
+        <span class="schedule-banner-icon">⏰</span>
+        <span class="schedule-banner-text" id="scheduleBannerText"></span>
+    </div>
+    
+    <!-- 图片查看器模态框 -->
+    <div class="image-viewer-modal" id="imageViewerModal" onclick="closeImageViewer()">
+        <div class="image-viewer-content" onclick="event.stopPropagation()">
+            <img id="viewerImage" src="" alt="查看图片">
+            <button class="image-viewer-close" onclick="closeImageViewer()">×</button>
+        </div>
+    </div>
+
+    <!-- 清空聊天记录模态框 -->
+    <div class="clear-modal" id="clearModal" onclick="closeClearModal()">
+        <div class="clear-modal-content" onclick="event.stopPropagation()">
+            <h2>🗑️ 清空聊天记录</h2>
+            
+            <!-- 标签页切换 -->
+            <div class="clear-modal-tabs">
+                <button class="clear-modal-tab active" onclick="switchClearTab('manual')">手动清空</button>
+                <button class="clear-modal-tab" onclick="switchClearTab('schedule')">定时清空</button>
+            </div>
+            
+            <!-- 手动清空标签页 -->
+            <div class="clear-tab-content" id="manualClearTab">
+                <form onsubmit="event.preventDefault(); confirmClearChat();">
+                    <p>此操作将清空所有聊天记录，且无法恢复。请输入管理员密码确认：</p>
+                    <input type="password" id="adminPasswordInput" placeholder="管理员密码" autocomplete="off">
+                    <div class="clear-modal-message" id="clearModalMessage"></div>
+                    <div class="clear-modal-buttons">
+                        <button type="button" class="clear-modal-btn cancel" onclick="closeClearModal()">取消</button>
+                        <button type="submit" class="clear-modal-btn confirm">确认清空</button>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- 定时清空标签页 -->
+            <div class="clear-tab-content" id="scheduleClearTab" style="display: none;">
+                <div class="schedule-status" id="scheduleStatus">
+                    <div class="schedule-info">
+                        <span class="schedule-label">当前状态：</span>
+                        <span class="schedule-value" id="scheduleStatusText">加载中...</span>
+                    </div>
+                    <div class="schedule-info" id="scheduleNextTimeInfo" style="display: none;">
+                        <span class="schedule-label">下次清空：</span>
+                        <span class="schedule-value" id="scheduleNextTime"></span>
+                    </div>
+                </div>
+                
+                <div class="schedule-config">
+                    <h3>配置定时清空</h3>
+                    
+                    <div class="schedule-form-group">
+                        <label>清空策略：</label>
+                        <select id="scheduleTypeSelect" class="schedule-select">
+                            <option value="disabled">禁用定时清空</option>
+                            <option value="daily">每天定时清空</option>
+                            <option value="once">指定时间清空</option>
+                        </select>
+                    </div>
+                    
+                    <!-- 每天定时清空配置 -->
+                    <div class="schedule-form-group" id="dailyTimeGroup" style="display: none;">
+                        <label>每天清空时间：</label>
+                        <input type="time" id="dailyTime" value="00:00" class="schedule-input">
+                    </div>
+                    
+                    <!-- 指定时间清空配置 -->
+                    <div class="schedule-form-group" id="onceTimeGroup" style="display: none;">
+                        <label>清空时间：</label>
+                        <input type="datetime-local" id="onceDateTime" class="schedule-input">
+                    </div>
+                    
+                    <form onsubmit="event.preventDefault(); saveScheduleConfig();">
+                        <div class="schedule-form-group">
+                            <label>管理员密码：</label>
+                            <input type="password" id="scheduleAdminPassword" placeholder="输入管理员密码" autocomplete="off" class="schedule-input">
+                        </div>
+                        
+                        <div class="clear-modal-message" id="scheduleModalMessage"></div>
+                        
+                        <div class="clear-modal-buttons">
+                            <button type="button" class="clear-modal-btn cancel" onclick="closeClearModal()">取消</button>
+                            <button type="submit" class="clear-modal-btn confirm">保存配置</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通知模态框（用于显示系统消息，替代 alert） -->
+    <div class="notify-modal" id="notifyModal">
+        <div class="notify-modal-content">
+            <div class="notify-modal-icon" id="notifyModalIcon">⚠️</div>
+            <div class="notify-modal-title" id="notifyModalTitle">提示</div>
+            <div class="notify-modal-message" id="notifyModalMessage"></div>
+            <div class="notify-modal-buttons">
+                <button class="notify-modal-btn" id="notifyModalBtn" onclick="closeNotifyModal()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="sidebar">
+            <h3>在线用户 (<span id="userCount">0</span>)</h3>
+            <ul class="user-list" id="userList"></ul>
+        </div>
+        
+        <div class="chat-area">
+            <div class="messages" id="messages"></div>
+            
+            <div class="input-area">
+                <!-- 图片预览区域 -->
+                <div class="image-preview-container" id="imagePreviewContainer">
+                    <img id="imagePreview" class="image-preview" alt="预览">
+                    <button class="image-preview-close" onclick="cancelImageUpload()">×</button>
+                </div>
+                
+                <div class="input-container">
+                    <input type="text" id="messageInput" placeholder="输入消息... (支持链接)" autocomplete="off">
+                    <button class="emoji-btn" onclick="toggleEmojiPicker()">😊</button>
+                    <label for="imageInput" class="file-input-label">📷</label>
+                    <input type="file" id="imageInput" accept="image/*">
+                    <button class="send-btn" onclick="sendMessage()">发送</button>
+                </div>
+                
+                <!-- Emoji选择器 -->
+                <div id="emojiPicker" class="emoji-picker" style="display: none;">
+                    <div class="emoji-grid"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+</body>
+</html>

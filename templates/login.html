@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>加密聊天室 - 登录</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/css/login.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+</head>
+<body>
+    <div class="login-container">
+        <h1>🔒 加密聊天室</h1>
+        <div class="info">
+            <strong>⚠️ 警告：</strong>只有输入正确密码的用户才能进入聊天室。未授权用户将被拒绝访问。
+        </div>
+        <form id="loginForm" autocomplete="off">
+            <div class="form-group">
+                <label for="username">用户名</label>
+                <input type="text" id="username" name="username" required placeholder="输入你的昵称" autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label for="password">聊天室密码</label>
+                <input type="password" id="password" name="password" required placeholder="输入聊天室密码" autocomplete="current-password">
+            </div>
+            <button type="submit">进入聊天室</button>
+            <div class="error" id="error"></div>
+        </form>
+    </div>
+
+    {% if js is defined and js.obfuscated %}
+    <script src="{{ js.login_js }}"></script>
+    {% elif js is defined %}
+    <script src="/static/js/crypto-utils.js"></script>
+    <script src="{{ js.login_js }}"></script>
+    {% else %}
+    <script src="/static/js/crypto-utils.js"></script>
+    <script src="/static/js/login.js"></script>
+    {% endif %}
+</body>
+</html>

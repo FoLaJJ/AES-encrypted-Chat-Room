@@ -1,0 +1,6 @@
+# 保持 data 目录被 Git 追踪
+# 此目录用于存储：
+# - chatroom.db (数据库文件，不提交)
+# - server_encryption_key.txt (加密密钥，不提交)
+# - schedule_config.json (定时清空配置，不提交)
+# - uploads/ (上传的图片目录)
